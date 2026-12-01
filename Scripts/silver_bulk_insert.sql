@@ -52,7 +52,17 @@ BEGIN
 			 ELSE 'N/A'
 		END cst_gndr,
 		cst_create_date
-		FROM bronze.crm_cust_info
+		FROM (
+	    SELECT
+	        *,
+	        ROW_NUMBER() OVER (
+	            PARTITION BY cst_id
+	            ORDER BY cst_create_date DESC
+	        ) AS flag_last
+	    FROM bronze.crm_cust_info
+	    WHERE cst_id IS NOT NULL
+			) t
+		WHERE flag_last = 1;
 		SET @end_time = GETDATE();
 		PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
 		
@@ -185,8 +195,8 @@ BEGIN
 			 WHEN TRIM(REPLACE(cntry, CHAR(13), '')) IN ('US', 'USA') THEN 'United States'
 			 WHEN TRIM(REPLACE(cntry, CHAR(13), '')) = '' OR cntry IS NULL THEN 'N/A'
 			 ELSE TRIM(REPLACE(cntry, CHAR(13), ''))
-		END As cntry --- Normalized gender values and removed hidden characters
-		FROM silver.erp_loc_a101
+		END AS cntry -- Normalized country names and removed hidden characters
+		FROM bronze.erp_loc_a101
 		SET @end_time = GETDATE();
 		PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
 		
@@ -197,32 +207,32 @@ BEGIN
 		PRINT '-- Inserting Data into: silver.erp_px_cat_g1v2;'
 		
 		INSERT INTO silver.erp_px_cat_g1v2 (
-		id, 
-		cat,
-		subcat,
-		maintenance
+		    id,
+		    cat,
+		    subcat,
+		    maintenance
 		)
 		SELECT
-		id,
-		cat,
-		subcat,
-		TRIM(REPLACE(maintenance, CHAR(13), '')) AS maintenance ---removed hidden character
-		FROM bronze.erp_px_cat_g1v2
-		WITH(
-			FIRSTROW = 2,
-			FIELDTERMINATOR = ',',
-			TABLOCK
-		);
+		    id,
+		    cat,
+		    subcat,
+		    TRIM(REPLACE(maintenance, CHAR(13), '')) AS maintenance
+		FROM bronze.erp_px_cat_g1v2;
+		
 		SET @end_time = GETDATE();
-		PRINT '>> Load Duration: ' + CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR) + ' seconds';
+		
+		PRINT '>> Load Duration: ' +
+		    CAST(DATEDIFF(second, @start_time, @end_time) AS NVARCHAR)
+		    + ' seconds';
 		
 	END TRY
 	BEGIN CATCH
-		PRINT '============================================================';
-		PRINT 'Error Occurred During Loading The Bronze Layer';
-		PRINT 'Error Message' + ERROR_MESSAGE();
-		PRINT 'Error Message' + CAST (ERROR_MESSAGE() AS NVARCHAR);
-		PRINT 'Error Message' + CAST (ERROR_MESSAGE() AS NVARCHAR);
-		PRINT '============================================================';
+    PRINT '============================================================';
+    PRINT 'Error Occurred During Loading The Silver Layer';
+    PRINT 'Error Message: ' + ERROR_MESSAGE();
+    PRINT 'Error Number: ' + CAST(ERROR_NUMBER() AS NVARCHAR);
+    PRINT 'Error State: ' + CAST(ERROR_STATE() AS NVARCHAR);
+    PRINT '============================================================';
+    THROW;
 	END CATCH
 END	
